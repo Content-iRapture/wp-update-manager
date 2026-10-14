@@ -8,8 +8,11 @@ import (
 	"log"
 	"net/http"
 )
-const version = "0.1.1"
+const version = "0.1.3"
 const domain = "elliott.irapture.com"
+const instance = "400"
+const prefix = "wp-managed-backup"
+const description = "From: WP Managed Updates"
 
 type Plugin struct {
 	Name string `json:"name"`
@@ -21,16 +24,17 @@ type Plugin struct {
 
 func main() {
 	fmt.Printf("%s\n", version)
-	cmd := exec.Command("plesk", "bin", "pleskbackup", "--domains-name", domain, "--incremental")	
+	cmd := exec.Command("plesk", "bin", "pleskbackup", "--domains-name", domain, "--incremental", "-prefix", prefix, "-description", description)	
 	out, err := cmd.Output()
 	
 	if (err != nil) {
-		fmt.Printf("Error: %v", err)
+		fmt.Printf("Out: %s\n", out)
+		log.Fatalf("Error: %v\n", err)
 	} else {
-		fmt.Printf("Out: %v", out)
+		fmt.Printf("Out: %s\n", out)
 	}
 	
-	cmd = exec.Command("plesk", "ext", "wp-toolkit", "--wp-cli", "-instance-id", "400", "--", "plugin", "list", "--format=json", "--fields=name,status,update,version,update_version")
+	cmd = exec.Command("plesk", "ext", "wp-toolkit", "--wp-cli", "-instance-id", instance, "--", "plugin", "list", "--format=json", "--fields=name,status,update,version,update_version")
 	out, err = cmd.Output()
 
 	if (err != nil) {
@@ -113,9 +117,10 @@ func restore(d string) error {
 	restore := exec.Command(
 		"sh", 
 		"-c",
-		`plesk bin pleskrestore --restore "$(ls -t /var/lib/psa/dumps/domains/"$1"/*.xml | head -1)" -level domains`,
+		`plesk bin pleskrestore --restore "$(ls -t /var/lib/psa/dumps/domains/"$1"/*.xml | grep "$2" | head -1)" -level domains`,
 		"sh", 
-		domain,
+		d,
+		prefix,
 	)
 
 	if err := restore.Run(); err != nil {
