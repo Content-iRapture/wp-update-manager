@@ -2,13 +2,15 @@ package main
 
 import (
 	"os/exec"
+	"os"
 	"fmt"
 	"bytes"
 	"encoding/json"
 	"log"
 	"net/http"
+	"github.com/joho/godotenv"
 )
-const version = "0.1.3"
+const version = "0.1.7"
 const domain = "elliott.irapture.com"
 const instance = "400"
 const prefix = "wp-managed-backup"
@@ -24,9 +26,23 @@ type Plugin struct {
 
 func main() {
 	fmt.Printf("%s\n", version)
+	if err := godotenv.Load(); err != nil {
+		log.Fatalf("Could not find .env: %v", err)
+	}
+	
+	configPath := os.Getenv("CONFIG_PATH")
+	fmt.Println(configPath)
+	settings, err := getConfig(configPath)
+	
+	if (err != nil) {
+		log.Fatalf("Error getting settings: %v", err)
+	} else {
+		fmt.Printf("Settings: %v\n", settings)
+	}
+	
 	cmd := exec.Command("plesk", "bin", "pleskbackup", "--domains-name", domain, "--incremental", "-prefix", prefix, "-description", description)	
 	out, err := cmd.Output()
-	
+
 	if (err != nil) {
 		fmt.Printf("Out: %s\n", out)
 		log.Fatalf("Error: %v\n", err)
@@ -34,6 +50,8 @@ func main() {
 		fmt.Printf("Out: %s\n", out)
 	}
 	
+
+
 	cmd = exec.Command("plesk", "ext", "wp-toolkit", "--wp-cli", "-instance-id", instance, "--", "plugin", "list", "--format=json", "--fields=name,status,update,version,update_version")
 	out, err = cmd.Output()
 
@@ -51,7 +69,7 @@ func main() {
 	}
 	
 	fmt.Println("------- Plugin List --------")
-	for _, plugin := range plugins {
+	for i, plugin := range plugins {
 		fmt.Printf("Name: '%s'\n\t?Update: '%s'\n\tVersion: '%s'\n\tUpdate Version: '%s'\n\tUpdate Available: '%t'\n", 
 					plugin.Name,
 					plugin.Update,
@@ -79,10 +97,10 @@ func main() {
 				log.Fatalf("Error: %v\n", err)
 			}
 
-			res, err := http.Get(fmt.Sprintf("https://%s/", domain))
+			// query string to bypass WP rocket cache
+			res, err := http.Get(fmt.Sprintf("https://%s/?plugin=%v", i))
 
 			if (err != nil) {
-				// TODO: this should rollback
 				err2 := restore(domain)
 				if err2 != nil {
 					log.Fatalf("Error durring restore: %v\n\t- occured during error: %v",
@@ -109,7 +127,32 @@ func main() {
 	}
 	fmt.Println("----- Plugin List End ------")
 
+
+
 	
+}
+
+// plesk ext wp-toolkit --list \
+// | grep "https://"+domain    \ 
+// | grep -v "https://"+domain+"/" 
+// I cannot explain why I would use *Settings or Settings here, TODO 
+func (s *Settings) findInstallations() (map[string]string, error) { 
+	installationPair := make(map[string]string, len(s.Domains))
+	for _, domain := range s.Domains {
+		installation := exec.Command(
+			"sh",
+			"plesk", "ext", "wp-toolkit", "--list", "|",
+			"grep", "https://\"$1\"", "|",
+			"grep", "-v", "https://\"$1\"/",
+			"sh",
+			domain,
+		)
+		if _, err := installation.Output(); err != nil {
+			return map[string]string{}, err
+		}
+	}
+
+	return installationPair, nil
 }
 
 func restore(d string) error {
@@ -141,3 +184,4 @@ func (p Plugin) UpdateUnavailable() bool {
 	return s == "unavailable"
 }
 */
+
