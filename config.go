@@ -8,6 +8,7 @@ import (
 
 type Settings struct {
 	Domains []string
+	Codes   []string
 }
 
 func getConfig(path string) (Settings, error) {
